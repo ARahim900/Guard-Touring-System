@@ -1,8 +1,9 @@
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
 import { BarcodeFormat } from '@zxing/library';
-import { CameraOff, RefreshCw, X } from 'lucide-react';
+import { CameraOff, Flashlight, FlashlightOff, RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
+import { setTorch, torchAvailable } from '@/lib/torch';
 
 type CameraError = { title: string; message: string };
 function cameraError(cause: unknown): CameraError {
@@ -25,6 +26,9 @@ export function PatrolScanner({ onScan, onClose, fullscreen = false, target }: {
   const [error, setError] = useState<CameraError | null>(null);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The camera track, kept only when its torch can be switched.
+  const [torchTrack, setTorchTrack] = useState<MediaStreamTrack | null>(null);
+  const [torchOn, setTorchOn] = useState(false);
   onScanRef.current = onScan;
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (fullscreen) closeButton.current?.focus(); }, [fullscreen]);
@@ -41,6 +45,7 @@ export function PatrolScanner({ onScan, onClose, fullscreen = false, target }: {
     let detected = false;
     let controls: IScannerControls | undefined;
     let stream: MediaStream | undefined;
+    setTorchTrack(null); setTorchOn(false);
     const stop = () => { controls?.stop(); stream?.getTracks().forEach((track) => track.stop()); };
     const hidden = () => {
       if (!document.hidden || disposed) return;
@@ -61,7 +66,11 @@ export function PatrolScanner({ onScan, onClose, fullscreen = false, target }: {
           onScanRef.current(result.getText(), result.getBarcodeFormat() === BarcodeFormat.QR_CODE ? 'qr' : 'barcode');
         });
         if (disposed || detected || paused) stop();
-        else setReady(true);
+        else {
+          const [track] = stream.getVideoTracks();
+          setTorchTrack(torchAvailable(track) ? track : null);
+          setReady(true);
+        }
       } catch (cause) {
         stop();
         if (disposed || paused) return;
@@ -76,6 +85,13 @@ export function PatrolScanner({ onScan, onClose, fullscreen = false, target }: {
     closeButton.current?.focus();
   }
 
+  async function toggleTorch() {
+    if (!torchTrack) return;
+    if (await setTorch(torchTrack, !torchOn)) setTorchOn(!torchOn);
+    else setTorchTrack(null);
+  }
+
+  const TorchIcon = torchOn ? FlashlightOff : Flashlight;
   const recovery = error ? <div className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-5 text-foreground shadow-sm">
     <div className="flex size-12 items-center justify-center rounded-xl bg-warning-bg text-warning-text"><CameraOff className="size-6" aria-hidden="true" /></div>
     <div role="alert"><h2 className="text-xl">{error.title}</h2><p className="mt-2 text-base text-muted-foreground">{error.message}</p></div>
@@ -113,7 +129,10 @@ export function PatrolScanner({ onScan, onClose, fullscreen = false, target }: {
       </div>
       {!error ? <div className="px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))]">
         <p role="status" className="text-center text-base text-white/90">{ready ? 'Hold the QR code inside the frame. Time and GPS are recorded automatically.' : 'Opening camera…'}</p>
-        <button type="button" onClick={onClose} className="mt-4 h-12 w-full rounded-xl bg-white/15 text-base font-medium text-white">Return to patrol</button>
+        {torchTrack ? <button type="button" onClick={() => void toggleTorch()} className={`mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold ${torchOn ? 'bg-white text-black' : 'border border-white/70 text-white'}`}>
+          <TorchIcon className="size-5" aria-hidden="true" />{torchOn ? 'Turn torch off' : 'Turn torch on'}
+        </button> : null}
+        <button type="button" onClick={onClose} className="mt-3 h-12 w-full rounded-xl bg-white/15 text-base font-medium text-white">Return to patrol</button>
       </div> : null}
     </section>
   );

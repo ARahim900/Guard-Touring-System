@@ -21,3 +21,12 @@ test('all returned checks are explained and unknown checks remain visible',()=>{
   assert.match(result.message,/automatic date and time/);
   assert.match(result.message,/new check/);
 });
+
+test('a scan the server refused is shown as not counted, with what to do next', () => {
+  const feedback = scanFeedback({ state: 'refused', error: 'Checkpoint not found' });
+  assert.equal(feedback.tone, 'danger');
+  assert.match(feedback.title, /not counted/i);
+  assert.match(feedback.message, /scan it again/i);
+  assert.match(feedback.message, /supervisor/i);
+  assert.doesNotMatch(feedback.message, /Checkpoint not found/);
+});
