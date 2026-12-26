@@ -24,6 +24,10 @@ export function scanFeedback(receipt: PatrolReceipt) {
     tone: 'pending' as const, title: 'Waiting for upload',
     message: 'Saved on this phone, but the visit is not verified yet. Reconnect and retry the upload.',
   };
+  if (receipt.state === 'refused') return {
+    tone: 'danger' as const, title: 'Scan refused — visit not counted',
+    message: 'The server could not accept this scan. Scan it again at the location. If it is refused again, tell your supervisor.',
+  };
   if (receipt.validation === 'valid') return {
     tone: 'success' as const, title: 'Visit verified', message: 'This location is complete for your shift.',
   };

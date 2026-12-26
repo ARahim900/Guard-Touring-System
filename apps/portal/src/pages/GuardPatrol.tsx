@@ -24,6 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { friendlyError } from '@/lib/errors';
 import { captureLocation, type PatrolCheckpoint } from '@/lib/guardPatrol';
 import { readReceipts, saveReceipt, type PatrolReceipt } from '@/lib/guardOutbox';
+import { unlockResultSound } from '@/lib/resultSound';
 import { scanFeedback } from '@/lib/scanFeedback';
 import { formatDateTime, formatTime } from '@/lib/time';
 import { useGuardPatrol } from '@/lib/useGuardPatrol';
@@ -63,6 +64,7 @@ function GuardTour({ userId, fullName, footer }: { userId: string; fullName: str
   useEffect(() => { setIssue(null); }, [shift?.id]);
   const checkpoints = snapshot?.checkpoints ?? [];
   const pending = receipts.filter((receipt) => receipt.state === 'pending');
+  const refused = receipts.filter((receipt) => receipt.state === 'refused' && !receipt.acknowledged);
   const inWindow = Boolean(shift && Date.now() >= Date.parse(shift.scheduled_start) && Date.now() <= Date.parse(shift.scheduled_end));
   const canScan = active && inWindow && checkpoints.length > 0;
 
@@ -92,7 +94,12 @@ function GuardTour({ userId, fullName, footer }: { userId: string; fullName: str
     if (wasOverlay.current && !overlay) scanButton.current?.focus();
     wasOverlay.current = overlay;
   }, [overlay]);
-  const thisShift = receipts.filter((receipt) => !shift || receipt.shiftId === shift.id);
+  const thisShift = receipts.filter((receipt) => !shift || receipt.shiftId === shift.id || receipt.state === 'refused');
+
+  useEffect(() => {
+    document.addEventListener('click', unlockResultSound);
+    return () => document.removeEventListener('click', unlockResultSound);
+  }, []);
 
   function openScanner(target: string | null = null) {
     setActionError(null); setConfirm(null); setScanning(target);
@@ -167,6 +174,13 @@ function GuardTour({ userId, fullName, footer }: { userId: string; fullName: str
     } finally { scanInProgress.current = false; }
   }
 
+  async function acknowledgeRefused() {
+    try {
+      for (const receipt of refused) await saveReceipt({ ...receipt, acknowledged: true });
+      await refresh(true);
+    } catch (cause) { setActionError(friendlyError(cause)); }
+  }
+
   async function leave() {
     try {
       if ((await readReceipts(userId)).some((receipt) => receipt.state === 'pending')) throw new Error('Upload your saved scans before signing out.');
@@ -212,6 +226,15 @@ function GuardTour({ userId, fullName, footer }: { userId: string; fullName: str
             <CloudUpload className="size-5 shrink-0" aria-hidden="true" />
             <p className="flex-1 text-sm font-medium">{pending.length} scan{pending.length === 1 ? '' : 's'} saved on this phone, waiting to upload. Keep the app open.</p>
             <button type="button" onClick={() => void refresh(true)} disabled={syncing} className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold underline disabled:opacity-50"><RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />Retry</button>
+          </div>
+        ) : null}
+
+        {refused.length ? (
+          <div role="status" className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-danger-text">
+            <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-5 shrink-0" aria-hidden="true" />{refused.length} scan{refused.length === 1 ? '' : 's'} refused and not counted</p>
+            <ul className="mt-2 space-y-1 text-sm">{refused.map((receipt) => <li key={receipt.id}><span className="font-semibold">{receipt.checkpointName}</span> · {formatDateTime(receipt.deviceTime)}{receipt.note ? ` · Problem: ${receipt.note}` : ''}</li>)}</ul>
+            <p className="mt-2 text-sm">Scan {refused.length === 1 ? 'this location' : 'these locations'} again if still to visit, and show this message to your supervisor.</p>
+            <button type="button" onClick={() => void acknowledgeRefused()} disabled={syncing} className="mt-1 min-h-11 text-sm font-semibold underline disabled:opacity-50">I have told my supervisor</button>
           </div>
         ) : null}
 

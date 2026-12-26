@@ -8,7 +8,7 @@
 // 2. Scan on site: fix the printed label, stand next to it and scan it; the
 //    phone's GPS position is saved.
 // Guards' scans are later checked against this position (within the
-// location's radius, 30 m by default), so the pin must be on the real spot.
+// location's radius, 50 m by default), so the pin must be on the real spot.
 // =============================================================================
 import { ArrowLeft, CheckCircle2, Map as MapIcon, MapPin, ScanLine, TriangleAlert } from 'lucide-react';
 import type { Marker as LeafletMarker } from 'leaflet';

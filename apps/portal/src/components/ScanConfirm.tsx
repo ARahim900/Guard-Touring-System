@@ -8,6 +8,7 @@
 import { AlertTriangle, CheckCircle2, CloudUpload, Info, Loader2, ScanLine, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PatrolReceipt } from '@/lib/guardOutbox';
+import { playResultSound } from '@/lib/resultSound';
 import { scanFeedback } from '@/lib/scanFeedback';
 import { formatTime } from '@/lib/time';
 
@@ -59,6 +60,7 @@ export function ScanConfirm({ state, done, total, canScan, busy, onClose, onScan
   useEffect(() => {
     if (view.tone === 'checking') { sheet.current?.focus(); return; }
     primary.current?.focus();
+    playResultSound(view.tone);
     // A short buzz for a verified visit, a double buzz for anything else (Android; iPhone ignores it).
     try { navigator.vibrate?.(view.tone === 'success' ? 120 : [90, 70, 90]); } catch { /* not supported */ }
   }, [view.tone, view.key]);
@@ -103,7 +105,7 @@ function describe(state: ConfirmState): { tone: Tone; key: string; title: string
   if (state.kind === 'notice') return { tone: state.tone, key: state.title, title: state.title, message: state.message, name: state.name };
   const { receipt } = state;
   const feedback = scanFeedback(receipt);
-  const reportNote = receipt.status !== 'issue' ? '' : receipt.state === 'synced' ? 'Problem sent to your supervisor · ' : 'Problem report saved, waiting to upload · ';
+  const reportNote = receipt.status !== 'issue' ? '' : receipt.state === 'synced' ? 'Problem sent to your supervisor · ' : receipt.state === 'refused' ? 'Problem report not sent · ' : 'Problem report saved, waiting to upload · ';
   const meta = `${reportNote}Scanned ${formatTime(receipt.deviceTime)}${receipt.serverTime ? ` · confirmed ${formatTime(receipt.serverTime)}` : ''} · Muscat time`;
   if (feedback.tone === 'success') return { tone: 'success', key: `${receipt.id}-ok`, title: 'Visit verified', message: 'This location is done for tonight.', name: receipt.checkpointName, meta };
   if (feedback.tone === 'pending') return { tone: 'pending', key: `${receipt.id}-pending`, title: 'Saved on this phone', message: receipt.error ? `Not verified yet. ${receipt.error}` : 'Not verified yet. It uploads by itself as soon as the phone is connected; keep the app open.', name: receipt.checkpointName, meta };

@@ -21,7 +21,7 @@ import { unwrap, useAsync } from '@/lib/useAsync';
 
 type Form = Omit<Checkpoint, 'id' | 'latitude' | 'longitude' | 'radius_m'> & { id?: string; latitude: string; longitude: string; radius_m: string };
 
-const blank = (code: string): Form => ({ name: '', code, nfc_uid: null, description: null, latitude: '', longitude: '', radius_m: '30', active: true, placed_at: null });
+const blank = (code: string): Form => ({ name: '', code, nfc_uid: null, description: null, latitude: '', longitude: '', radius_m: '50', active: true, placed_at: null });
 
 function nextCode(list: Checkpoint[]): string {
   const nums = list.map((c) => Number(c.code.match(/(\d+)$/)?.[1] ?? 0));
@@ -235,7 +235,7 @@ export default function CheckpointsPage() {
                 <ClickToPick onPick={(la, ln) => setForm((f) => f && { ...f, latitude: la.toFixed(7), longitude: ln.toFixed(7) })} />
                 {hasPos ? (
                   <>
-                    <Circle center={[lat, lng]} radius={Number(form.radius_m) || 30} pathOptions={{ color: '#4E4456', fillColor: '#A4C5BB', fillOpacity: 0.3 }} />
+                    <Circle center={[lat, lng]} radius={Number(form.radius_m) || 50} pathOptions={{ color: '#4E4456', fillColor: '#A4C5BB', fillOpacity: 0.3 }} />
                     <Marker position={[lat, lng]} icon={icons.checkpoint(form.name || 'New')} />
                   </>
                 ) : null}
